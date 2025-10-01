@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { User } from 'generated/prisma';
 import z from 'zod';
 import { ValidationService } from '../validation/validation.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
+import { RegisterRequest } from '../auth/auth.model';
 
 @Injectable()
 export class UsersService {
@@ -14,12 +14,7 @@ export class UsersService {
 
   private saltOrRounds = 10;
 
-  async createUser(user: {
-    name: string;
-    email: string;
-    password: string;
-    role: User['role'];
-  }) {
+  async createUser(user: RegisterRequest) {
     const schema = z.object({
       name: z.string().min(3).max(100),
       email: z.email(),
@@ -30,12 +25,8 @@ export class UsersService {
     const validatedUser = this.validation.validate(schema, user);
     validatedUser.password = await this.hashPassword(validatedUser.password);
 
-    await this.prisma.user.create({ data: validatedUser });
-
-    return {
-      statusCode: 201,
-      message: 'User created successfully',
-    };
+    const createdUser = await this.prisma.user.create({ data: validatedUser });
+    return createdUser;
   }
 
   async hashPassword(password: string): Promise<string> {
@@ -50,5 +41,36 @@ export class UsersService {
     hashedPassword: string,
   ): Promise<boolean> {
     return await bcrypt.compare(plainPassword, hashedPassword);
+  }
+
+  async verifyUser(userId: string, token: string) {
+    await this.prisma.user.update({
+      where: { id: userId, verification_token: token },
+      data: { is_verified: true },
+    });
+  }
+
+  async setVerificationToken(userId: string, token: string) {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { verification_token: token },
+    });
+  }
+
+  async verifyUserByEmailAndPassword(email: string, password: string) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return null;
+    }
+
+    const isPasswordValid = await this.comparePasswords(
+      password,
+      user.password,
+    );
+    if (!isPasswordValid) {
+      return null;
+    }
+
+    return user;
   }
 }

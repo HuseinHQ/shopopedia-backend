@@ -15,6 +15,8 @@ import { ValidationModule } from './modules/validation/validation.module';
 import { APP_FILTER } from '@nestjs/core';
 import { ValidationFilter } from './modules/validation/validation.filter';
 import { HttpExceptionFilter } from './http.filter';
+import { PrismaExceptionFilter } from './prisma.filter';
+import { JwtExceptionFilter } from './modules/auth/jwt-exception.filter';
 
 @Module({
   imports: [
@@ -40,6 +42,14 @@ import { HttpExceptionFilter } from './http.filter';
     {
       provide: APP_FILTER,
       useClass: HttpExceptionFilter,
+    },
+    {
+      provide: APP_FILTER,
+      useClass: PrismaExceptionFilter,
+    },
+    {
+      provide: APP_FILTER,
+      useClass: JwtExceptionFilter,
     },
   ],
 })
