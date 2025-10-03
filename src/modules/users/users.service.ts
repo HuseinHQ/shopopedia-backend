@@ -73,4 +73,16 @@ export class UsersService {
 
     return user;
   }
+
+  async findUserById(userId: string) {
+    return await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+    });
+  }
 }

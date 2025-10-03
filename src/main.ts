@@ -10,6 +10,10 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   app.use(cookieParser(configService.get('COOKIE_SECRET')));
+  app.enableCors({
+    origin: 'http://localhost:3001', // Next.js dev server
+    credentials: true, // penting untuk cookie (refreshToken)
+  });
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const loggerService = app.get(WINSTON_MODULE_NEST_PROVIDER);

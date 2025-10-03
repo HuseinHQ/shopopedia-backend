@@ -10,6 +10,7 @@ import {
   TokenValidationException,
   TokenExpiredException,
 } from './auth.exceptions';
+import type { Request } from 'express';
 
 @Injectable()
 export class AuthService {
@@ -75,6 +76,7 @@ export class AuthService {
 
     await this.usersService.setVerificationToken(id, token);
     this.logger.info(`Verification email sent to ${email}`);
+    this.logger.info(`Preview URL: ${nodemailer.getTestMessageUrl(info)}`);
 
     return {
       messageId: info.messageId,
@@ -83,24 +85,29 @@ export class AuthService {
     };
   }
 
-  async verify(token: string): Promise<boolean> {
+  verifyToken(token: string): { sub: string; exp: number } {
     if (!token) {
       throw new TokenValidationException('Token is required');
     }
 
-    // This will throw JWT exceptions that will be caught by JwtExceptionFilter
     const payload: { sub: string; exp: number } = this.jwtService.verify(token);
-    const userId = payload.sub;
 
-    // Check if token is expired (additional check, though JWT library handles this)
     const isExpired = payload.exp < Date.now() / 1000;
     if (isExpired) {
-      this.logger.warn(`Expired token for user ${userId}`);
+      this.logger.warn(`Expired token for user ${payload.sub}`);
       throw new TokenExpiredException();
     }
 
+    this.logger.info(`Token verified successfully for user ${payload.sub}`);
+    return payload;
+  }
+
+  async verifyEmail(token: string): Promise<boolean> {
+    const payload = this.verifyToken(token);
+    const userId = payload.sub;
+
     await this.usersService.verifyUser(userId, token);
-    this.logger.info(`User ${userId} verified successfully`);
+    this.logger.info(`Email verified successfully for user ${userId}`);
     return true;
   }
 
@@ -121,6 +128,40 @@ export class AuthService {
     const accessToken = this.createToken(user.id, '1h');
     const refreshToken = this.createToken(user.id, '7d');
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, name: user.name };
+  }
+
+  getAccessToken(req: Request) {
+    const token = req.headers['authorization']?.split(' ')[1];
+    if (!token) {
+      throw new TokenValidationException('Access token is required');
+    }
+
+    return token;
+  }
+
+  async refreshToken(oldRefreshToken: string) {
+    if (!oldRefreshToken) return null;
+
+    try {
+      // Use the new verifyToken method
+      const payload = this.verifyToken(oldRefreshToken);
+      const userId = payload.sub;
+
+      const user = await this.usersService.findUserById(userId);
+      if (!user) return null;
+
+      const newAccessToken = this.createToken(user.id, '1h');
+      const newRefreshToken = this.createToken(user.id, '7d');
+
+      return {
+        accessToken: newAccessToken,
+        refreshToken: newRefreshToken,
+        name: user.name,
+      };
+    } catch (error) {
+      this.logger.warn('Refresh token verification failed:', error);
+      return null;
+    }
   }
 }
